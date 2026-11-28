@@ -1,5 +1,5 @@
 // 카카오톡: 노트북 안 메신저 PC판 + 영상통화 (예전 생방송 자리). 플레이어는 폰이 없다. 상대는 자기 폰으로 건다.
-// 내용은 데이터/1장.json 의 "메신저", "장면", "정보". 선배가 툴(도구/툴)에서 쓰고, 델이 "게임 반영" 으로 옮긴다 (도구/게임 반영.js).
+// 내용은 데이터/1장.json 의 "메신저", "장면", "정보". 툴(도구/툴)에서 쓰고 "게임 반영" 으로 옮긴다 (도구/게임 반영.js).
 //   메신저.나      { 아이디, 이름, 상태, 사진 } 플레이어 (플레이어는 못 바꾼다)
 //   메신저.친구    [{ id, 아이디, 이름, 상태, 사진, 처음부터, 검색숨김, 쪽지상대, 알려줄말, 지시, 사진반응, 부재중반응, 프로필판: [{ 조건, 상태, 사진 }] }]
 //                  처음부터: 처음부터 친구 · 검색숨김: 아이디를 쳐도 안 나옴 · 지시: AI 답장 지시문 (비면 AI 안 씀)
@@ -15,7 +15,7 @@
 //   장면           { id: { 그림, 곳, 줄, 고르기, 시간, 다음, 끝 } } 영상통화 화면. 다음이 장면이 아니면 (흐름 id) 통화가 끊기고 그 흐름으로
 //                  줄: "말" 은 상대가 통화로 하는 말 (영상통화 창 아래 자막), { 채팅: "글" } 이나 { 사진 } 은 통화 중에 채팅방으로 보내는 문자
 //                  플레이어는 마이크가 없어서 듣기만 한다. 고르기를 고르면 그 말이 채팅방으로 보내진다
-// 영상통화 창과 채팅방 창은 따로 뜬다 (2026-11-04 선배)
+// 영상통화 창과 채팅방 창은 따로 뜬다 (2026-11-04)
 // 정해 둔 대사가 없을 때 직접 쳐서 보내기는 AI 에 동의했고 그 친구에게 지시문이 있을 때만 된다 (/ai/메신저). 아니면 입력을 못 한다.
 // 음성통화, 단톡방, 이모티콘, 파일, 더보기 같은 기능은 겉모양만 있고 누르면 되는 척하다 연결에 실패한다.
 const 메 = () => 자료.메신저 || {};
@@ -48,7 +48,27 @@ function 아바타칸(f, 큰 = '') {
 function 코코준비() {
   $('#cocoIcT').textContent = 앱이름(); $('#cocoTi').textContent = 앱이름();
   친구들().filter(f => f.처음부터).forEach(f => 코().친구.add(f.id));
+  지난대화깔기();
 }
+// 지난 대화 (2026-11-29): 게임 전에 이미 있던 대화를 채팅방 맨 앞에 깐다. 한 번 깔린 방(지난 표시가 있는 말)은 다시 안 깐다
+//   n 은 날짜로 만든 음수라, 지금 대화가 있는 방이 목록 위로 가고 지난 대화만 있는 방은 최근 날짜 순으로 그 아래
+const 지난n = m => (Date.parse(`${m.날}T${m.시}:00`) - Date.parse('2030-01-01T00:00:00')) / 60000;
+function 지난대화깔기() {
+  for (const f of 친구들()) {
+    if (!f.지난?.length || (코().대화[f.id] || []).some(m => m.지난)) continue;
+    (코().대화[f.id] ||= []).unshift(...f.지난.map(m => ({ ...m, 지난: true, n: 지난n(m) })));
+  }
+}
+const 단톡 = f => f?.방종류 === '단톡';
+const 방이름 = f => 단톡(f) && f.인원 ? `${f.이름} ${f.인원}` : f.이름;
+// 목록 시각: 오늘 말이면 시각, 아니면 날짜 (오늘 = 게임 속 오늘)
+function 목록시각(m) {
+  const 오늘날 = 오늘()?.날짜; if (!m.날 || m.날 === 오늘날) return m.시;
+  const [y, mo, d] = m.날.split('-').map(Number), 올해 = +(오늘날 || '').slice(0, 4);
+  return y === 올해 ? `${mo}월 ${d}일` : `${y}. ${mo}. ${d}.`;
+}
+const 요일 = ['일', '월', '화', '수', '목', '금', '토'];
+function 날줄(날) { const [y, mo, d] = 날.split('-').map(Number); return `${y}년 ${mo}월 ${d}일 ${요일[new Date(y, mo - 1, d).getDay()]}요일`; }
 function 코코그리기() {
   목록그리기(); 배지(); if (연채팅) 채팅그리기();
   선택지그리기();
@@ -65,14 +85,14 @@ function 목록그리기() {
   $('#koAdd').hidden = 지금탭 === 'more'; $('#koFind').hidden = 지금탭 === 'more';
   const 나 = 메().나 || {};
   if (지금탭 === 'friends') {
-    const 목록 = 친구들().filter(f => 친구됨(f.id));
+    const 목록 = 친구들().filter(f => 친구됨(f.id) && !f.방종류);
     $('#koList').innerHTML = `<div class="ko-it me" data-prof="me">${아바타칸(나, 'lg')}<div><b>${막음(나.이름 || '나')}</b><small>${막음(나.상태 || '')}</small></div></div>
       <h6>친구 ${목록.length}</h6>` + (목록.map(f => `<div class="ko-it" data-prof="${막음(f.id)}">${아바타칸(f)}<div><b>${막음(f.이름)}</b><small>${막음(f.상태 || '')}</small></div></div>`).join('') || '<p class="ko-none">친구가 없습니다</p>');
   }
   if (지금탭 === 'chats') {
     const 방 = Object.keys(코().대화).filter(id => 코().대화[id].length && 친구(id)).sort((a, b) => 마지막(b).n - 마지막(a).n);
     $('#koList').innerHTML = 방.map(id => { const f = 친구(id), m = 마지막(id), n = 코().안읽은[id];
-      return `<div class="ko-it" data-chat="${막음(id)}">${아바타칸(f)}<div><b>${막음(f.이름)}</b><small>${막음(m.사진 ? '사진' : m.글)}</small></div><span class="ko-r"><time>${m.시}</time>${n ? `<i>${n}</i>` : ''}</span></div>`; }).join('') || '<p class="ko-none">채팅이 없습니다</p>';
+      return `<div class="ko-it" data-chat="${막음(id)}">${아바타칸(f)}<div><b>${막음(f.이름)}${단톡(f) && f.인원 ? ` <em class="ko-cnt">${f.인원}</em>` : ''}</b><small>${막음(m.사진 ? '사진' : m.글)}</small></div><span class="ko-r"><time>${막음(목록시각(m))}</time>${n ? `<i>${n}</i>` : ''}</span></div>`; }).join('') || '<p class="ko-none">채팅이 없습니다</p>';
   }
   if (지금탭 === 'more') {
     $('#koList').innerHTML = `<div class="ko-more">${['오픈채팅', '선물하기', '쇼핑', '톡메일', '캘린더', '지갑', '뉴스', '이모티콘샵', '게임'].map(x => `<button data-x="${x}"><i></i>${x}</button>`).join('')}</div>`;
@@ -155,7 +175,7 @@ function 코코알려주기(fid, dmId) {
 
 // ── 채팅 ──
 // 코().대화[id] = [{ 누가: me|them|sys, 글, 사진, 시, n, 안읽음 }]
-function 넣기(id, m) { (코().대화[id] ||= []).push({ ...m, 시: 지금시각(), n: ++코().번호 }); }
+function 넣기(id, m) { (코().대화[id] ||= []).push({ ...m, 시: 지금시각(), 날: 오늘()?.날짜, n: ++코().번호 }); } // 날: 날짜 줄과 목록 날짜용 (2026-11-29)
 function 받음(id, 줄) {
   const f = 친구(id); if (!f) return;
   const m = typeof 줄 === 'string' ? { 글: 줄 } : { 글: 줄.글 || '', 사진: 줄.사진 };
@@ -176,22 +196,26 @@ function 채팅열기(id) {
 function 말칸(m, f, 앞말) {
   if (m.누가 === 'sys') return `<div class="ch-sys">${막음(m.글)}</div>`;
   const 내것 = m.누가 === 'me', 속 = m.사진 ? `<img src="${막음(그림길(m.사진))}" alt="">` : 막음(m.글);
-  const 이음 = 앞말?.누가 === m.누가 && 앞말.시 === m.시;
-  return `<div class="ch-m${내것 ? ' me' : ''}${이음 ? ' cont' : ''}">${내것 ? '' : 이음 ? '<span class="ko-av gap"></span>' : 아바타칸(f)}<div class="ch-b">${내것 || 이음 ? '' : `<b>${막음(f.이름)}</b>`}<div class="ch-r"><p class="${m.사진 ? 'pic' : ''}">${속}</p><span class="ch-t">${내것 && m.안읽음 ? '<i>1</i>' : ''}${m.시}</span></div></div></div>`;
+  const 이음 = 앞말?.누가 === m.누가 && 앞말.시 === m.시 && 앞말.날 === m.날 && 앞말.이름 === m.이름;
+  const 누구 = 단톡(f) ? { 이름: m.이름 || '알 수 없음' } : f; // 단톡: 말마다 보낸 사람 이름, 기본 프로필
+  return `<div class="ch-m${내것 ? ' me' : ''}${이음 ? ' cont' : ''}">${내것 ? '' : 이음 ? '<span class="ko-av gap"></span>' : 아바타칸(누구)}<div class="ch-b">${내것 || 이음 ? '' : `<b>${막음(누구.이름)}</b>`}<div class="ch-r"><p class="${m.사진 ? 'pic' : ''}">${속}</p><span class="ch-t">${내것 && m.안읽음 ? `<i>${단톡(f) ? Math.max(1, (f.인원 || 2) - 1) : 1}</i>` : ''}${m.시}</span></div></div></div>`;
 }
 const AI켬 = () => 판.AI === true && !물음표.has('ai끔'); // 동의를 받은 판만 (묻지 않은 판은 null)
-const 자유됨 = id => AI켬() && !!친구(id)?.지시?.trim() && !고르기들[id];
+const 혼자방 = id => !!친구(id)?.혼자보냄; // 아무도 안 읽는 방 (멈춘 가족·동기·친구 방): 마음대로 보내고, 답도 읽음도 없다 (2026-11-29)
+const 자유됨 = id => 혼자방(id) || AI켬() && !!친구(id)?.지시?.trim() && !고르기들[id];
 const 사진됨 = id => !고르기들[id] && (!!메().흐름?.[친구(id)?.사진반응] || AI켬() && !!친구(id)?.지시?.trim()); // 정해 둔 사진 반응은 AI 없이도
 function 채팅그리기() {
   const id = 연채팅, f = 친구(id); if (!f) return;
-  $('#chName').textContent = f.이름; $('#chAv').outerHTML = 아바타칸(f, 'sm').replace('class="ko-av', 'id="chAv" class="ko-av');
-  const 로그 = (코().대화[id] || []).map((m, i, a) => 말칸(m, f, a[i - 1])).join('') || '<p class="ch-none"></p>';
+  $('#chName').textContent = 방이름(f); $('#chAv').outerHTML = 아바타칸(f, 'sm').replace('class="ko-av', 'id="chAv" class="ko-av');
+  // 날이 바뀌는 곳마다 날짜 줄 (날을 모르는 예전 저장의 말에는 줄을 안 붙인다)
+  let 앞날 = null;
+  const 로그 = (코().대화[id] || []).map((m, i, a) => { const 줄 = m.날 && m.날 !== 앞날 ? `<div class="ch-sys ch-day">${막음(날줄(m.날))}</div>` : ''; if (m.날) 앞날 = m.날; return 줄 + 말칸(m, f, a[i - 1]); }).join('') || '<p class="ch-none"></p>';
   $('#chLog').innerHTML = 로그; $('#chLog').scrollTop = 1e6;
   const 됨 = 자유됨(id);
   $('#chIn').disabled = !됨; $('#chGo').disabled = !됨; $('#chPic').disabled = !사진됨(id);
   $('#chIn').placeholder = 됨 ? '메시지를 입력하세요' : '메시지를 보낼 수 없습니다';
 }
-const 직접보내기 = () => { const v = $('#chIn').value.trim(); if (!v || !자유됨(연채팅)) return; $('#chIn').value = ''; 보냄(연채팅, v); AI답(연채팅); };
+const 직접보내기 = () => { const v = $('#chIn').value.trim(); if (!v || !자유됨(연채팅)) return; $('#chIn').value = ''; 보냄(연채팅, v); if (!혼자방(연채팅)) AI답(연채팅); };
 $('#chGo').onclick = 직접보내기;
 $('#chIn').onkeydown = e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); 직접보내기(); }
@@ -204,7 +228,7 @@ $('#chHead').addEventListener('mousedown', e => { 머리누름 = [e.clientX, e.c
 $('#chHead').onclick = e => {
   const 끌었음 = !머리누름 || Math.hypot(e.clientX - 머리누름[0], e.clientY - 머리누름[1]) > 4; 머리누름 = null;
   if (끌었음 || !e.target.closest('#chAv,#chName')) return;
-  if (연채팅) { 열('coco'); 프로필(연채팅); }
+  if (연채팅 && !친구(연채팅)?.방종류) { 열('coco'); 프로필(연채팅); } // 단톡·채널은 프로필 없음
 };
 let AI중 = {};
 async function AI답(id) {
@@ -420,6 +444,7 @@ $('#lvMic').onclick = () => 알림('이 노트북에는 마이크가 없습니�
 // 플레이어가 먼저 거는 것: 툴의 전화 상자 "내가 건다" 중 조건이 맞는 것 하나. 없으면 "통신이 불안정" 으로 안 걸림
 async function 걸기(id) {
   const f = 친구(id); if (!f || !판.켜짐 || 통화중 || 울리는) return;
+  if (f.방종류) { 안됨(단톡(f) ? '그룹 영상통화' : '영상통화'); return; } // 단톡·채널 (2026-11-29)
   // 그 친구가 메시지를 보내거나 고르기를 기다리는 중이면 "내가 건다" 상자는 안 쓴다 (통신 불안정)
   const 후보 = 바쁨(id) ? [] : Object.entries(메().통화 || {}).filter(([cid, c]) => c.내가 && c.친구 === id && !코().통화[cid] && 조건맞음(c.조건))
     .sort(([a, x], [b, y]) => (y.조건?.length ? 1 : 0) - (x.조건?.length ? 1 : 0) || a.localeCompare(b));
@@ -431,7 +456,7 @@ async function 걸기(id) {
   while (Date.now() < 끝 && !취소) { 소리.벨(); await 쉼(Math.min(빠름 ? 300 : 2200, Math.max(50, 끝 - Date.now()))); }
   $('#ring').classList.remove('on'); 울리는 = null;
   if (취소) { 시스템(id, '영상통화 취소'); return; }
-  if (!c) { 시스템(id, '통신이 불안정해서 연결하지 못했습니다'); if (typeof 사건안걸림 === 'function') 사건안걸림(id); return; } // 정해 둔 상황 밖에서 걸면 (선배 2026-11-04). 사건 "전화가 안 걸렸을 때" (2026-11-23)
+  if (!c) { 시스템(id, '통신이 불안정해서 연결하지 못했습니다'); if (typeof 사건안걸림 === 'function' && Object.values(메().통화 || {}).some(x => x.내가 && x.친구 === id)) 사건안걸림(id); return; } // 힌트 독백은 "내가 건다" 상자가 있는 친구(채원)에게 걸 때만 (2026-11-29) // 정해 둔 상황 밖에서 걸면 (2026-11-04). 사건 "전화가 안 걸렸을 때" (2026-11-23)
   if (c.결과 === '받음' && c.첫장면) { 통화(cid); return; }
   코().통화[cid] = '안받음'; // 조건 "통화:C=안받음" 이 맞는다 ("통화:C" 는 받아서 통화한 것만)
   시스템(id, c.결과 === '거절' ? '상대가 영상통화를 거절했습니다' : '영상통화 · 응답 없음');
