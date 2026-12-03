@@ -1,6 +1,6 @@
 /* 517호 컴퓨터 화면. 바탕화면, 창, 작업 표시줄은 웹 9차 시안에서 가져왔다 */
 html, body { height: 100%; overflow: hidden; background: #000; }
-#stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: #1b2230 url(그림/배경.jpg) center / cover; user-select: none; }
+#stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: #1b2230 url(그림/제아대_저녁.png) center / cover; user-select: none; }
 
 /* 아이콘 */
 .icons { position: absolute; left: 10px; top: 10px; display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 104px); gap: 2px 4px; }
@@ -179,7 +179,7 @@ html, body { height: 100%; overflow: hidden; background: #000; }
 .black.shut .spin { margin-top: 0; }
 .black.shut .bmsg { margin-top: 130px; }
 /* 절전: 잠금 화면처럼. 시계와 날짜, 누르면 깨어난다 */
-.lockv { position: absolute; inset: 0; background: url(그림/배경.jpg) center / cover; display: none; }
+.lockv { position: absolute; inset: 0; background: url(그림/제아대_저녁.png) center / cover; display: none; }
 .lockv::before { content: ''; position: absolute; inset: 0; background: rgba(4, 8, 16, .45); backdrop-filter: blur(2px); }
 .black.sleep .lockv { display: block; }
 .lockv div { position: absolute; left: 0; right: 0; top: 150px; text-align: center; text-shadow: 0 2px 20px rgba(0,0,0,.35); }
